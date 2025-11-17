@@ -1,35 +1,35 @@
 require('dotenv').config();
-const { faker } = require('@faker-js/faker');
-const { pool } = require('./db');
-const pino = require('pino');
-const logger = pino();
 
-async function seed(count = 100) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const text = 'INSERT INTO emails("to", subject, body, status, created_at, updated_at) VALUES ($1, $2, $3, $4, now(), now()) RETURNING id';
-    for (let i = 0; i < count; i++) {
-      const to = faker.internet.email();
-      const subject = faker.lorem.sentence();
-      const body = faker.lorem.paragraphs(2);
-      const vals = [to, subject, body, 'pending'];
-      const res = await client.query(text, vals);
-      logger.info({ id: res.rows[0].id, to }, 'inserted email');
+const { faker } = require('@faker-js/faker');
+const { query } = require('./db');
+
+const SEED_COUNT = parseInt(process.env.SEED_COUNT || '100', 10);
+
+async function seed() {
+  console.log(`Seeding ${SEED_COUNT} emails...`);
+
+  for (let i = 0; i < SEED_COUNT; i++) {
+    const to = faker.internet.email();
+    const subject = faker.lorem.sentence();
+    const body = faker.lorem.paragraphs(1);
+
+    try {
+      await query(
+        'INSERT INTO emails ("to", subject, body, status, created_at, updated_at) VALUES ($1, $2, $3, $4, NOW(), NOW())',
+        [to, subject, body, 'pending']
+      );
+    } catch (err) {
+      console.error('Insert failed for', to, err.message);
     }
-    await client.query('COMMIT');
-    logger.info({ count }, 'seed complete');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    logger.error({ err }, 'seed failed');
-  } finally {
-    client.release();
-    await pool.end();
+
+    if ((i + 1) % 20 === 0) process.stdout.write(`.${i + 1}`);
   }
+
+  console.log('\nSeed complete');
+  process.exit(0);
 }
 
-const n = Number(process.env.SEED_COUNT || 100);
-seed(n).catch((e) => {
-  logger.error({ e }, 'fatal');
+seed().catch((err) => {
+  console.error('Seeding failed:', err);
   process.exit(1);
 });

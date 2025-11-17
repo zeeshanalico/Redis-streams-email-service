@@ -84,7 +84,7 @@ async function enqueuePendingEmailsFromDb(limit = 100) {
         "pg_id",
         String(r.id),
         "to",
-        r.to,
+        r['to'] || r.to || '',
         "subject",
         r.subject || "",
         "body",
